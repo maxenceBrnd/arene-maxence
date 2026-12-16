@@ -27,12 +27,36 @@ export function useBots(game: Game | null, botIds: readonly string[], settings: 
   //        mode 'main'     → performance.now(), chooseAll(state, botIds, depth), game.turn pour chacun, setElapsed
   //   3. nettoyage : désabonner, worker.terminate(), workerRef.current = null.
   useEffect(() => {
-    void game
-    void botIds
-    void settings
-    void chooseAll
-    void workerRef
-    void setElapsed
+    if (game === null || botIds.length === 0) return
+    const depth = settings.depth
+    let worker: Worker | null = null
+
+    if (settings.mode === 'worker') {
+      worker = new Worker(new URL('../workers/bots.worker.ts', import.meta.url), { type: 'module' })
+      workerRef.current = worker
+      worker.onmessage = (event: MessageEvent<BotResponse>) => {
+        for (const [id, d] of Object.entries(event.data.directions)) game.turn(id, d)
+        setElapsed(event.data.elapsedMs)
+      }
+    }
+
+    const unsubscribe = game.events.on('tick', (state) => {
+      if (worker !== null) {
+        const request: BotRequest = { type: 'choose', state, botIds, depth, tick: state.tick }
+        worker.postMessage(request)
+      } else {
+        const started = performance.now()
+        const directions = chooseAll(state, botIds, depth)
+        for (const [id, d] of Object.entries(directions)) game.turn(id, d)
+        setElapsed(performance.now() - started)
+      }
+    })
+
+    return () => {
+      unsubscribe()
+      worker?.terminate()
+      workerRef.current = null
+    }
   }, [game, botIds, settings.mode, settings.depth])
 
   return elapsed
