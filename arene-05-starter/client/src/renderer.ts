@@ -7,6 +7,8 @@ const COLORS = {
   grid: '#1b2236',
   wall: '#3b4664',
   target: '#ffd166',
+  freeze: '#7dd3fc',
+  ghost: '#c4b5fd',
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, state: GameState) {
@@ -48,11 +50,45 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState) {
       context.fill()
     })
 
+    // La montre : un losange bleu. Le fantôme : un anneau violet.
+    state.powerUps.forEach((b) => {
+      const cx = b.x * cell + cell / 2
+      const cy = b.y * cell + cell / 2
+      const r = cell * 0.4
+      if (b.kind === 'freeze') {
+        context.fillStyle = COLORS.freeze
+        context.beginPath()
+        context.moveTo(cx, cy - r)
+        context.lineTo(cx + r, cy)
+        context.lineTo(cx, cy + r)
+        context.lineTo(cx - r, cy)
+        context.closePath()
+        context.fill()
+      } else {
+        context.strokeStyle = COLORS.ghost
+        context.lineWidth = 3
+        context.beginPath()
+        context.arc(cx, cy, r * 0.8, 0, Math.PI * 2)
+        context.stroke()
+      }
+    })
+
     state.players.forEach((player) => {
-      const alpha = player.alive ? 1 : 0.35
+      const ghost = state.tick < player.ghostUntil
+      const frozen = state.tick < player.frozenUntil
+      let alpha = 1
+      if (!player.alive) alpha = 0.35
+      else if (ghost) alpha = 0.4
       context.globalAlpha = alpha
       player.trail.forEach((p, i) => rect(p, player.color, i === 0 ? 1 : 3))
       context.globalAlpha = 1
+      // Un joueur figé a un contour bleu autour de la tête.
+      if (player.alive && frozen) {
+        const head = player.trail[0]
+        context.strokeStyle = COLORS.freeze
+        context.lineWidth = 2
+        context.strokeRect(head.x * cell + 1, head.y * cell + 1, cell - 2, cell - 2)
+      }
     })
   }
 }
